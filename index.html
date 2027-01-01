@@ -1,0 +1,335 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <meta name="color-scheme" content="light">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self'; style-src 'self'; img-src 'self' data:; connect-src https://nhrnnrpiaddvptqtgpyj.supabase.co wss://nhrnnrpiaddvptqtgpyj.supabase.co https://api.alquran.cloud; base-uri 'none'; form-action 'none';">
+  <title>Khatma Collaborative</title>
+  <link rel="stylesheet" href="./styles.css">
+  <script src="./app.js" defer></script>
+</head>
+<body>
+  <a class="skip-link" href="#juz-grid">Aller à la grille des Juz</a>
+
+  <!-- Bandeau d'information clair sur la synchronisation Supabase & la confidentialité locale -->
+  <aside class="storage-banner" role="note" aria-label="Information sur la synchronisation et la sécurité">
+    <div class="storage-banner__inner">
+      <span class="storage-banner__badge">Temps réel</span>
+      <p class="storage-banner__text">
+        Khatma synchronisée en direct via Supabase (<code>public.khatma_juz</code> &amp; <code>public.khatma_config</code>).
+        Les codes groupe et admin sont vérifiés côté serveur (RPC PostgreSQL) et conservés uniquement en mémoire pour la session en cours.
+        Seuls le cache de la liseuse arabe et la taille de police restent stockés dans ce navigateur.
+      </p>
+      <button type="button" class="btn-icon-subtle" id="dismiss-banner-btn" aria-label="Masquer le bandeau temporairement">×</button>
+    </div>
+  </aside>
+
+  <header class="app-header">
+    <div class="app-header__top">
+      <div class="brand">
+        <div class="brand__mark" aria-hidden="true">
+          <svg viewBox="0 0 40 40" width="38" height="38" fill="none" xmlns="http://www.w3.org/2000/svg">
+            <rect x="8" y="8" width="24" height="24" rx="2" stroke="currentColor" stroke-width="1.6" transform="rotate(45 20 20)"/>
+            <rect x="8" y="8" width="24" height="24" rx="2" stroke="currentColor" stroke-width="1.6"/>
+            <circle cx="20" cy="20" r="5" stroke="currentColor" stroke-width="1.6"/>
+          </svg>
+        </div>
+        <div class="brand__titles">
+          <h1 id="khatma-title">Khatma Collaborative</h1>
+          <p class="brand__subtitle">
+            <span id="cycle-label">Cycle n°1</span>
+            <span class="meta-sep" aria-hidden="true">·</span>
+            <span>Lecture partagée des 30 Juz du Coran</span>
+          </p>
+        </div>
+      </div>
+
+      <div class="access-controls" aria-label="Synchronisation et niveaux d'accès">
+        <span class="sync-pill is-connecting" id="sync-status-pill" role="status" aria-live="polite">
+          <span class="sync-pill__dot" aria-hidden="true"></span>
+          <span id="sync-status-label">Connexion…</span>
+        </span>
+        <button type="button" class="access-pill" id="group-auth-btn" aria-pressed="false">
+          <span class="access-pill__dot" aria-hidden="true"></span>
+          <span id="group-auth-label">Code groupe non saisi</span>
+        </button>
+        <button type="button" class="access-pill access-pill--admin" id="admin-auth-btn" aria-pressed="false">
+          <span class="access-pill__dot" aria-hidden="true"></span>
+          <span id="admin-auth-label">Code admin non saisi</span>
+        </button>
+        <button type="button" class="btn btn--outline" id="refresh-data-btn" title="Recharger les données depuis Supabase">
+          Actualiser
+        </button>
+        <button type="button" class="btn btn--outline" id="open-settings-btn">
+          Administration
+        </button>
+      </div>
+    </div>
+
+    <!-- Progression globale -->
+    <section class="progress-panel" aria-label="Avancement de la Khatma">
+      <div class="progress-panel__header">
+        <div class="progress-panel__headline">
+          <strong id="progress-ratio">0 / 30</strong>
+          <span>Juz terminés</span>
+          <span class="progress-panel__pct" id="progress-pct">0 %</span>
+        </div>
+        <div class="progress-panel__meta">
+          <span id="delay-summary">Délai de rappel : 5 jours</span>
+          <span class="meta-sep" aria-hidden="true">·</span>
+          <span id="download-summary">Téléchargement .txt activé</span>
+        </div>
+      </div>
+      <div class="progress-track" role="progressbar" aria-valuemin="0" aria-valuemax="30" aria-valuenow="0" id="progress-bar">
+        <div class="progress-track__fill" id="progress-fill"></div>
+      </div>
+      <div class="stats-row" id="stats-row" aria-live="polite"></div>
+    </section>
+  </header>
+
+  <main class="app-main">
+    <!-- Barre de filtres et recherche -->
+    <section class="toolbar" aria-label="Filtres et recherche">
+      <div class="filter-tabs" role="tablist" aria-label="Filtrer par statut" id="filter-tabs">
+        <button type="button" class="filter-tab is-active" role="tab" aria-selected="true" data-filter="all">Tous</button>
+        <button type="button" class="filter-tab" role="tab" aria-selected="false" data-filter="libre">Libres</button>
+        <button type="button" class="filter-tab" role="tab" aria-selected="false" data-filter="en_lecture">En lecture</button>
+        <button type="button" class="filter-tab" role="tab" aria-selected="false" data-filter="fini">Finis</button>
+        <button type="button" class="filter-tab filter-tab--alert" role="tab" aria-selected="false" data-filter="retard">En retard</button>
+      </div>
+
+      <div class="search-wrap">
+        <label class="sr-only" for="search-input">Rechercher un Juz ou un membre</label>
+        <input type="search" id="search-input" class="search-input" placeholder="Rechercher un membre, un Juz…" autocomplete="off">
+      </div>
+    </section>
+
+    <!-- Résumé des membres (attribution multiple) -->
+    <section class="members-bar" id="members-bar" aria-label="Répartition par lecteur" hidden>
+      <span class="members-bar__label">Lecteurs :</span>
+      <div class="members-chips" id="members-chips"></div>
+    </section>
+
+    <!-- Notification d'erreur réseau / Supabase -->
+    <div id="inline-alert" class="inline-alert" role="alert" hidden></div>
+
+    <!-- Grille des 30 Juz -->
+    <section id="juz-grid" class="juz-grid" aria-label="Grille des 30 Juz"></section>
+  </main>
+
+  <footer class="app-footer">
+    <p>
+      Khatma collaborative synchronisée en temps réel via Supabase · Aucune clé secrète côté client ·
+      Relances WhatsApp via liens <code>wa.me</code> encodés.
+    </p>
+  </footer>
+
+  <!-- Conteneur de toasts -->
+  <div id="toast-container" class="toast-container" aria-live="polite" aria-atomic="true"></div>
+
+  <!-- Modale : Attribution / Gestion d'un Juz (RPC update_juz_status) -->
+  <div class="modal-backdrop" id="juz-modal" role="dialog" aria-modal="true" aria-labelledby="juz-modal-title" hidden>
+    <div class="modal-card">
+      <div class="modal-header">
+        <div>
+          <p class="modal-kicker" id="juz-modal-kicker">Juz</p>
+          <h2 id="juz-modal-title">Gérer le Juz</h2>
+        </div>
+        <button type="button" class="modal-close" data-close-modal="juz-modal" aria-label="Fermer">×</button>
+      </div>
+
+      <form id="juz-form" class="modal-body" novalidate>
+        <input type="hidden" id="juz-form-id">
+
+        <div class="field">
+          <label for="juz-status">Statut</label>
+          <select id="juz-status">
+            <option value="libre">Libre</option>
+            <option value="en_lecture">En lecture</option>
+            <option value="fini">Fini</option>
+          </select>
+        </div>
+
+        <div id="juz-assigned-fields">
+          <div class="field">
+            <label for="juz-assignee">Nom du membre</label>
+            <input type="text" id="juz-assignee" list="members-datalist" maxlength="80" placeholder="Ex. Amina, Youssef…" autocomplete="off">
+            <datalist id="members-datalist"></datalist>
+            <span class="field-hint">Maximum 80 caractères. Un même membre peut prendre plusieurs Juz.</span>
+          </div>
+
+          <div class="field">
+            <label for="juz-phone">WhatsApp (optionnel)</label>
+            <input type="tel" id="juz-phone" maxlength="20" placeholder="Ex. 33612345678" autocomplete="off">
+            <span class="field-hint">Chiffres uniquement avec indicatif pays (8 à 15 chiffres, sans +) pour les liens <code>wa.me</code>.</span>
+          </div>
+
+          <p class="field-hint" id="juz-server-date-hint" hidden></p>
+
+          <!-- Attribution multiple rapide -->
+          <div class="field" id="multi-assign-wrap" hidden>
+            <label>Attribuer aussi d'autres Juz libres à ce membre</label>
+            <div class="multi-juz-picker" id="multi-juz-picker"></div>
+          </div>
+        </div>
+
+        <div id="juz-overdue-box" class="overdue-callout" hidden>
+          <div id="juz-overdue-text"></div>
+          <a id="juz-modal-wa-link" class="btn btn--whatsapp" target="_blank" rel="noopener noreferrer">
+            Relancer sur WhatsApp
+          </a>
+        </div>
+
+        <p class="form-error" id="juz-form-error" role="alert" hidden></p>
+
+        <div class="modal-footer">
+          <button type="button" class="btn btn--ghost" id="juz-open-reader-btn">Lire en arabe</button>
+          <div class="modal-footer__right">
+            <button type="button" class="btn btn--outline" data-close-modal="juz-modal">Annuler</button>
+            <button type="submit" class="btn btn--primary" id="juz-submit-btn">Enregistrer</button>
+          </div>
+        </div>
+      </form>
+    </div>
+  </div>
+
+  <!-- Modale : Saisie en mémoire du code groupe / code admin -->
+  <div class="modal-backdrop" id="auth-modal" role="dialog" aria-modal="true" aria-labelledby="auth-modal-title" hidden>
+    <div class="modal-card modal-card--compact">
+      <div class="modal-header">
+        <div>
+          <p class="modal-kicker" id="auth-modal-kicker">Accès</p>
+          <h2 id="auth-modal-title">Saisir le code</h2>
+        </div>
+        <button type="button" class="modal-close" data-close-modal="auth-modal" aria-label="Fermer">×</button>
+      </div>
+
+      <form id="auth-form" class="modal-body" novalidate>
+        <p class="modal-desc" id="auth-modal-desc"></p>
+
+        <div class="field">
+          <label for="auth-code-input" id="auth-code-label">Code d'accès</label>
+          <input type="password" id="auth-code-input" autocomplete="off" placeholder="Saisir le code…">
+          <span class="field-hint">Conservé uniquement en mémoire le temps de la session, et vérifié par le serveur à chaque action.</span>
+        </div>
+
+        <p class="form-error" id="auth-form-error" role="alert" hidden></p>
+
+        <div class="modal-footer">
+          <button type="button" class="btn btn--outline" data-close-modal="auth-modal">Annuler</button>
+          <button type="submit" class="btn btn--primary">Valider</button>
+        </div>
+      </form>
+    </div>
+  </div>
+
+  <!-- Modale : Configuration distante (lecture seule) & Administration (RPC reset_khatma) -->
+  <div class="modal-backdrop" id="settings-modal" role="dialog" aria-modal="true" aria-labelledby="settings-modal-title" hidden>
+    <div class="modal-card">
+      <div class="modal-header">
+        <div>
+          <p class="modal-kicker">Supabase</p>
+          <h2 id="settings-modal-title">Configuration &amp; Administration</h2>
+        </div>
+        <button type="button" class="modal-close" data-close-modal="settings-modal" aria-label="Fermer">×</button>
+      </div>
+
+      <div class="modal-body">
+        <!-- Paramètres distants lus depuis public.khatma_config -->
+        <section class="settings-section">
+          <h3>Configuration active (<code>public.khatma_config</code>)</h3>
+          <dl class="config-list" id="remote-config-list"></dl>
+          <p class="settings-note">
+            Ces valeurs sont synchronisées en temps réel depuis la ligne <code>id = 1</code> de la table <code>public.khatma_config</code>.
+          </p>
+        </section>
+
+        <!-- Cache local de la liseuse -->
+        <section class="settings-section">
+          <h3>Cache local de la liseuse arabe</h3>
+          <p class="settings-note" id="cache-stats-text">Textes arabes en cache : 0 / 30 Juz.</p>
+          <div class="button-cluster">
+            <button type="button" class="btn btn--outline" id="export-json-btn">Exporter JSON (lecture seule)</button>
+            <button type="button" class="btn btn--outline" id="clear-cache-btn">Vider le cache texte</button>
+          </div>
+        </section>
+
+        <!-- Zone sensible : Réinitialisation complète via RPC reset_khatma -->
+        <section class="settings-section settings-section--danger" id="danger-section">
+          <h3>Zone d'administration — Réinitialisation complète</h3>
+          <p class="settings-note">
+            Appelle la fonction sécurisée PostgreSQL <code>reset_khatma</code> pour démarrer un nouveau cycle et remettre les 30 Juz au statut <strong>Libre</strong>.
+          </p>
+          <div id="reset-unlock-wrap" hidden>
+            <button type="button" class="btn btn--danger-outline" id="unlock-admin-from-settings-btn">
+              Saisir le code admin
+            </button>
+          </div>
+          <div id="reset-action-wrap" hidden>
+            <div class="field">
+              <label for="reset-confirm-input">Tapez <code>REINITIALISER</code> pour confirmer</label>
+              <input type="text" id="reset-confirm-input" autocomplete="off" placeholder="REINITIALISER">
+            </div>
+            <p class="form-error" id="reset-error" role="alert" hidden></p>
+            <button type="button" class="btn btn--danger" id="reset-khatma-btn" disabled>
+              Réinitialiser toute la Khatma
+            </button>
+          </div>
+        </section>
+      </div>
+    </div>
+  </div>
+
+  <!-- Modale : Liseuse arabe RTL -->
+  <div class="modal-backdrop" id="reader-modal" role="dialog" aria-modal="true" aria-labelledby="reader-modal-title" hidden>
+    <div class="modal-card modal-card--reader">
+      <div class="modal-header reader-header">
+        <div>
+          <p class="modal-kicker" id="reader-modal-kicker">Liseuse arabe</p>
+          <h2 id="reader-modal-title">Juz 1</h2>
+          <p class="reader-subtitle" id="reader-modal-subtitle"></p>
+        </div>
+        <div class="reader-header__meta">
+          <span class="source-badge" id="reader-source-badge" hidden></span>
+          <button type="button" class="modal-close" data-close-modal="reader-modal" aria-label="Fermer la liseuse">×</button>
+        </div>
+      </div>
+
+      <div class="reader-toolbar" aria-label="Outils de la liseuse">
+        <div class="reader-toolbar__group">
+          <button type="button" class="btn btn--sm btn--outline" id="reader-prev-btn" aria-label="Juz précédent">← Préc.</button>
+          <button type="button" class="btn btn--sm btn--outline" id="reader-next-btn" aria-label="Juz suivant">Suiv. →</button>
+        </div>
+
+        <div class="reader-toolbar__group">
+          <button type="button" class="btn btn--sm btn--outline" id="reader-font-dec" aria-label="Réduire la taille du texte arabe">A−</button>
+          <span class="reader-font-size" id="reader-font-size">26 px</span>
+          <button type="button" class="btn btn--sm btn--outline" id="reader-font-inc" aria-label="Agrandir la taille du texte arabe">A+</button>
+        </div>
+
+        <div class="reader-toolbar__group">
+          <button type="button" class="btn btn--sm btn--outline" id="reader-refresh-btn">Recharger</button>
+          <label class="btn btn--sm btn--outline file-btn" for="reader-local-file-input">Charger .txt</label>
+          <input type="file" id="reader-local-file-input" accept="text/plain,.txt" hidden>
+          <button type="button" class="btn btn--sm btn--primary" id="reader-download-btn">Télécharger .txt</button>
+        </div>
+      </div>
+
+      <div class="reader-status" id="reader-status" aria-live="polite" hidden></div>
+
+      <div class="reader-body" id="reader-body">
+        <div class="reader-arabic" id="reader-arabic" dir="rtl" lang="ar"></div>
+      </div>
+
+      <div class="modal-footer reader-footer">
+        <span class="reader-footer__note" id="reader-footer-note">Texte arabe seul · Sens RTL</span>
+        <div class="modal-footer__right">
+          <button type="button" class="btn btn--outline" id="reader-mark-done-btn" hidden>Marquer comme fini</button>
+          <button type="button" class="btn btn--outline" data-close-modal="reader-modal">Fermer</button>
+        </div>
+      </div>
+    </div>
+  </div>
+</body>
+</html>
