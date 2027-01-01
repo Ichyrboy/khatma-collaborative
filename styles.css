@@ -116,41 +116,7 @@ code {
   left: 0;
 }
 
-/* Bandeau stockage local */
-.storage-banner {
-  background: var(--gold-soft);
-  border-bottom: 1px solid #e4d1ab;
-  color: #4f3a15;
-}
-
-.storage-banner__inner {
-  max-width: 1200px;
-  margin: 0 auto;
-  padding: 0.55rem 1.25rem;
-  display: flex;
-  align-items: center;
-  gap: 0.75rem;
-  font-size: 0.84rem;
-}
-
-.storage-banner__badge {
-  flex-shrink: 0;
-  font-size: 0.72rem;
-  font-weight: 700;
-  text-transform: uppercase;
-  letter-spacing: 0.04em;
-  background: #fff8ea;
-  border: 1px solid #dcc28c;
-  color: #6b4b12;
-  padding: 0.18rem 0.5rem;
-  border-radius: var(--radius-pill);
-}
-
-.storage-banner__text {
-  margin: 0;
-  flex: 1;
-}
-
+/* Bouton de fermeture discret (alerte en ligne) */
 .btn-icon-subtle {
   background: transparent;
   border: none;
@@ -467,6 +433,10 @@ code {
   border-radius: var(--radius-md);
 }
 
+.members-bar[hidden] {
+  display: none;
+}
+
 .members-bar__label {
   font-size: 0.8rem;
   font-weight: 700;
@@ -533,6 +503,11 @@ code {
   align-items: center;
   justify-content: space-between;
   gap: 0.75rem;
+}
+
+.inline-alert[hidden],
+.inline-alert:empty {
+  display: none;
 }
 
 /* Grille des 30 Juz */

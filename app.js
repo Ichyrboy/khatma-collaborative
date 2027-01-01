@@ -828,8 +828,6 @@
    * Références DOM
    * ====================================================================== */
   const dom = {
-    banner: document.querySelector(".storage-banner"),
-    dismissBannerBtn: document.getElementById("dismiss-banner-btn"),
     khatmaTitle: document.getElementById("khatma-title"),
     cycleLabel: document.getElementById("cycle-label"),
     syncStatusPill: document.getElementById("sync-status-pill"),
@@ -935,6 +933,7 @@
   }
 
   function showInlineAlert(message) {
+    if (!dom.inlineAlert) return;
     if (!message) {
       dom.inlineAlert.hidden = true;
       dom.inlineAlert.replaceChildren();
@@ -1934,10 +1933,6 @@
    * Câblage des événements
    * ====================================================================== */
   function bindEvents() {
-    dom.dismissBannerBtn.addEventListener("click", () => {
-      dom.banner.hidden = true;
-    });
-
     dom.groupAuthBtn.addEventListener("click", () => {
       if (app.groupCode) {
         app.groupCode = "";
